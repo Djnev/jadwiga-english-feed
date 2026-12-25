@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
+<div id="app-shell" hidden>
 <a class="skip" href="#main">Skip to content</a>
 <header class="mobile-header">
   <button class="brand brand-button" data-action="nav" data-view="feed" aria-label="Jadwiga English Feed home"><span class="brandmark" aria-hidden="true"><img src="./assets/brand/jadwiga-school-logo.png" alt="" width="2048" height="563"></span><span class="brandtext">Jadwiga <small>English Feed</small></span></button>
@@ -30,6 +31,23 @@
 <nav id="mobile-nav" aria-label="Mobile navigation"></nav>
 <div id="toast" class="toast" hidden></div>
 <div class="sr-only" aria-live="polite" id="announce"></div>
+</div>
+<main id="profile-gate" class="profile-gate" aria-labelledby="profile-title" tabindex="-1">
+  <section class="profile-card">
+    <img class="profile-school-logo" src="./assets/brand/jadwiga-school-logo.png" alt="Prywatna Szkoła Podstawowa i Liceum im. Królowej Jadwigi w Lublinie" width="2048" height="563">
+    <h1 id="profile-title">Jadwiga English Feed</h1>
+    <p class="profile-intro">Utwórz lub otwórz swój profil, używając szkolnego adresu e-mail.</p>
+    <form id="school-profile-form" class="profile-form" novalidate>
+      <label for="school-email">Szkolny adres e-mail</label>
+      <input id="school-email" type="email" placeholder="uczen@live.edja.pl" autocomplete="email" inputmode="email" maxlength="77" aria-describedby="profile-help profile-error" required>
+      <p class="profile-help" id="profile-help">Dozwolona domena: <strong>@live.edja.pl</strong></p>
+      <p id="profile-error" class="profile-error" role="alert" hidden></p>
+      <button class="btn primary profile-continue" type="submit">Przejdź do aplikacji</button>
+    </form>
+    <p class="profile-privacy">Profil lokalny na tym urządzeniu. Adres nie jest wysyłany ani weryfikowany; nie wymagamy hasła.</p>
+  </section>
+  <noscript><p>Włącz JavaScript, aby korzystać z aplikacji.</p></noscript>
+</main>
 <script defer src="./data.js"></script>
 <script defer src="./core.js"></script>
 <script defer src="./app.js"></script>

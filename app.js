@@ -2,9 +2,26 @@
 'use strict';
 const C=window.JadwigaCore,P=window.JadwigaData;C.validatePilot(P);
 const visuals=P.visuals||{},cards=P.cards,quizzes=P.quizzes,posts=P.posts||[],byPost=Object.fromEntries(posts.map(p=>[p.id,p])),byCard=Object.fromEntries(cards.map(c=>[c.id,c])),byQuiz=Object.fromEntries(quizzes.map(q=>[q.id,q])),cardIds=cards.map(c=>c.id),quizIds=quizzes.map(q=>q.id),topics=[...new Set(cards.flatMap(c=>c.topics))].sort(),levels=[...new Set(cards.map(c=>c.cefr).filter(Boolean))].sort();
-const KEY='jadwiga-english-feed-progress-v1';let storageOk=true,state;
-try{state=C.safeState(JSON.parse(localStorage.getItem(KEY)||'null'),cardIds,quizIds)}catch(e){storageOk=false;state=C.defaultState();}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(state));storageOk=true}catch(e){storageOk=false;}}
+const LEGACY_KEY='jadwiga-english-feed-progress-v1';
+let storageOk=true,profile=null,state=C.defaultState(),profileGeneration=0;
+try{profile=C.schoolEmail(localStorage.getItem(C.PROFILE_KEY));}catch{storageOk=false;}
+function restoreProfileProgress(email,offerLegacy=false){
+ state=C.defaultState();if(!email)return;
+ try{
+  const key=C.profileProgressKey(email),saved=localStorage.getItem(key);
+  state=C.safeState(JSON.parse(saved||'null'),cardIds,quizIds);
+  const old=offerLegacy&&!saved&&localStorage.getItem(LEGACY_KEY);
+  if(old&&confirm('Przenieść wcześniejsze postępy z tego urządzenia do tego profilu?')){
+   const previous=C.safeState(JSON.parse(old),cardIds,quizIds);
+   localStorage.setItem(key,JSON.stringify(previous));
+   localStorage.removeItem(LEGACY_KEY);
+   state=previous;
+  }
+  storageOk=true;
+ }catch{storageOk=false;}
+}
+function persist(){if(!profile)return;try{localStorage.setItem(C.profileProgressKey(profile),JSON.stringify(state));storageOk=true}catch{storageOk=false;}}
+if(profile)restoreProfileProgress(profile);
 const viewEl=document.getElementById('view'), main=document.getElementById('main'), right=document.getElementById('right-panel'),toastEl=document.getElementById('toast'),announceEl=document.getElementById('announce');
 const nav=[['feed','⌂','Feed'],['swipe','⇅','Swipe'],['explore','⌕','Explore'],['review','↻','Review'],['saved','☆','Saved']];
 const relations={synonym:'Synonyms',paraphrase:'Paraphrases',contextual:'Contextual equivalents',description:'Descriptive clues',abbreviation:'Abbreviations'};
@@ -76,18 +93,18 @@ function savedHTML(){const list=cards.filter(c=>pstate(c.id).saved);return pageH
 function reviewHTML(){const s=progress();let list,body;if(reviewMode==='missed'){list=quizzes.filter(q=>state.quizzes[q.id]?.lastCorrect===false);body=list.map(quizCard).join('');}else{list=cards.filter(c=>reviewMode==='due'?C.due(pstate(c.id)):reviewMode==='learning'?pstate(c.id).knowledge==='learning':pstate(c.id).knowledge==='known');body=list.map(vocabCard).join('');}
  return pageHead('Your review','Revisit tricky vocabulary at your own pace.')+'<div class="stats-grid"><div class="statbox"><strong>'+s.known+'</strong><span>Known words</span></div><div class="statbox"><strong>'+s.reviewDue+'</strong><span>Due today</span></div><div class="statbox"><strong>'+(s.accuracy===null?'—':s.accuracy+'%')+'</strong><span>Quiz accuracy</span></div></div><div class="controlbar">'+segment([['due','Due'],['learning','Practice'],['known','Known'],['missed','Missed quizzes']],reviewMode,'review-mode')+'</div><div class="result-heading">'+list.length+' '+(reviewMode==='missed'?'challenges':'cards')+'</div>'+(list.length?'<div class="feed-list">'+body+'</div>':'<div class="empty"><h2>'+(reviewMode==='due'?'All caught up!':'Nothing here yet')+'</h2><p>'+(reviewMode==='missed'?'Incorrect quiz attempts will appear here.':'Mark words for practice or answer quizzes to build your review queue.')+'</p>'+action('nav','Browse feed','data-view="feed"','btn primary')+'</div>');}
 function swipeHTML(){const c=browseDeck[swipeIndex],k=pstate(c.id).knowledge,reverse=swipeDirection==='pl-en';return pageHead('Swipe & learn','Swipe up or down for another card. Left = practise, right = known.')+'<div class="swipe-header">'+segment([['en-pl','EN → PL'],['pl-en','PL → EN']],swipeDirection,'swipe-direction')+'<span class="swipe-count">'+(swipeIndex+1)+' / '+cards.length+'</span>'+action('reshuffle','↻ Shuffle','aria-label="Shuffle vocabulary"','btn shuffle-btn')+'</div><article class="card deck" data-card="'+c.id+'"><div class="card-head">'+cardTags(c)+bookmark(c)+'</div><div class="gesture-zone" id="gesture-zone" tabindex="0" aria-label="Swipe card; arrow keys navigate and classify; Enter reveals translation"><div class="label">'+(reverse?'Polish prompt':'English prompt')+'</div><h2 class="english" '+(reverse?'lang="pl"':'')+'>'+esc(reverse?c.polish.join(' · '):c.english)+'</h2>'+(swipeReveal?'<div class="translation-row"><p class="translation" '+(!reverse?'lang="pl"':'')+'>'+esc(reverse?c.english:c.polish.join(' · '))+'</p>'+action('swipe-reveal','Hide','aria-expanded="true"','text-action')+'</div>':action('swipe-reveal','Reveal '+(reverse?'English':'Polish'),'aria-expanded="false"','reveal-box'))+'<p class="swipe-hint">↑ Next · ↓ Previous · ← Practice · → Known</p></div>'+(swipeReveal?'<div class="deck-body">'+(c.definitionEn?'<p class="definition">'+esc(c.definitionEn)+'</p><br>':'')+vocabImage(c,true)+pairs(c,true)+'</div>':'')+'</article><div class="deck-actions">'+action('swipe-mark','↺  Needs practice','data-value="learning"','btn practice'+(k==='learning'?' active':''))+action('swipe-mark','✓  I know this','data-value="known"','btn known'+(k==='known'?' active':''))+'</div><div class="deck-nav">'+action('swipe-move','Previous','data-value="previous"'+attrs('disabled',swipeIndex===0))+'<span class="swipe-count">'+(swipeIndex+1)+' of '+cards.length+'</span>'+action('swipe-move','Next card','data-value="next"'+attrs('disabled',swipeIndex===cards.length-1))+'</div><p class="small muted">Click Reveal or tap the card to check your translation. Keyboard: arrow keys and Enter.</p>';}
-function settingsHTML(){const s=progress();return pageHead('Settings','Your learning preferences.')+'<section class="card settings-card"><h2>Translation display</h2><p>Choose whether Polish meanings are visible in Feed and Explore by default. Swipe mode always starts as a recall card.</p><div class="settings-row"><span>Show Polish meanings</span>'+polishToggle()+'</div><div class="settings-row"><span>Show vocabulary images</span>'+action('toggle-images',state.settings.showImages===false?'Show images':'Hide images','aria-pressed="'+(state.settings.showImages!==false)+'"','btn')+'</div></section><section class="card settings-card"><h2>Local progress</h2><p>'+s.seen+' cards seen · '+s.saved+' saved · '+s.attempts+' quiz attempts.</p><p>Progress is stored in this browser on this device, not sent anywhere. Clearing browser data or moving to a different file/path may reset it.</p><div class="settings-row"><span>Download a progress copy</span>'+action('export-progress','Export JSON')+'</div><div class="settings-row"><span>Restore a backup (replaces this device’s history)</span>'+action('import-progress','Import JSON')+'<input type="file" id="progress-file" accept=".json,application/json" hidden></div><div class="settings-row"><span>Remove saved words and practice history</span>'+action('reset-progress','Reset progress','','btn danger-btn')+'</div></section><section class="card settings-card"><h2>School pilot</h2><p>This build contains '+cards.length+' vocabulary cards and '+quizzes.length+' text-only vocabulary questions and '+posts.length+' lesson posts. CEFR estimates and E8 tags are provisional; feedback is welcome. No accounts, ads, analytics or audio challenges.</p></section><section class="card settings-card"><h2>Install on your phone</h2><p>Android: use the browser Install app menu if available. iPhone: use Safari Share → Add to Home Screen. Open the app online first to prepare offline access.</p></section>';}
+function settingsHTML(){const s=progress();return pageHead('Settings','Your learning preferences.')+'<section class="card settings-card"><h2>School profile</h2><p class="profile-address">'+esc(profile)+'</p><p>This is an unverified local school-email profile. Your address and progress stay in this browser.</p><div class="settings-row"><span>Switch or leave this profile</span>'+action('sign-out','Sign out','','btn')+'</div></section><section class="card settings-card"><h2>Translation display</h2><p>Choose whether Polish meanings are visible in Feed and Explore by default. Swipe mode always starts as a recall card.</p><div class="settings-row"><span>Show Polish meanings</span>'+polishToggle()+'</div><div class="settings-row"><span>Show vocabulary images</span>'+action('toggle-images',state.settings.showImages===false?'Show images':'Hide images','aria-pressed="'+(state.settings.showImages!==false)+'"','btn')+'</div></section><section class="card settings-card"><h2>Local progress</h2><p>'+s.seen+' cards seen · '+s.saved+' saved · '+s.attempts+' quiz attempts.</p><p>Progress is stored in this browser on this device, not sent anywhere. Clearing browser data or moving to a different file/path may reset it.</p><div class="settings-row"><span>Download a progress copy</span>'+action('export-progress','Export JSON')+'</div><div class="settings-row"><span>Restore a backup (replaces this profile’s history)</span>'+action('import-progress','Import JSON')+'<input type="file" id="progress-file" accept=".json,application/json" hidden></div><div class="settings-row"><span>Remove saved words and practice history</span>'+action('reset-progress','Reset progress','','btn danger-btn')+'</div></section><section class="card settings-card"><h2>School pilot</h2><p>This build contains '+cards.length+' vocabulary cards and '+quizzes.length+' text-only vocabulary questions and '+posts.length+' lesson posts. CEFR estimates and E8 tags are provisional; feedback is welcome. No online accounts, ads, analytics or audio challenges.</p></section><section class="card settings-card"><h2>Install on your phone</h2><p>Android: use the browser Install app menu if available. iPhone: use Safari Share → Add to Home Screen. Open the app online first to prepare offline access.</p></section>';}
 function normalizeView(v){return ['feed','swipe','explore','review','saved','settings'].includes(v)?v:'feed';}
-function navigate(v,{history=true,focus=true}={}){view=normalizeView(v);if(history&&location.hash!=='#'+view)location.hash=view;render(false);if(focus){window.scrollTo(0,0);main.focus({preventScroll:true});} }
-function render(preserve=true){const y=window.scrollY,active=document.activeElement,focusKey=active?.dataset?.action?{action:active.dataset.action,id:active.dataset.id,value:active.dataset.value,view:active.dataset.view}:null;
+function navigate(v,{history=true,focus=true}={}){if(!profile)return;view=normalizeView(v);if(history&&location.hash!=='#'+view)location.hash=view;render(false);if(focus){window.scrollTo(0,0);main.focus({preventScroll:true});} }
+function render(preserve=true){if(!profile)return;const y=window.scrollY,active=document.activeElement,focusKey=active?.dataset?.action?{action:active.dataset.action,id:active.dataset.id,value:active.dataset.value,view:active.dataset.view}:null;
  if(observer)observer.disconnect();if(moreObserver)moreObserver.disconnect();
  updateNav();viewEl.innerHTML=(!storageOk?'<div class="storage-warning" role="status">Browser storage is unavailable. Progress may not survive a reload.</div>':'')+({feed:feedHTML,explore:exploreHTML,saved:savedHTML,review:reviewHTML,swipe:swipeHTML,settings:settingsHTML}[view]());
  if(view==='feed')renderFeedResults();else if(view==='explore')renderExploreResults();else{observeCards();if(view==='swipe'){bindGestures();markSeen(browseDeck[swipeIndex].id);}}
  updateProgress();if(preserve){window.scrollTo(0,y);if(focusKey){const b=[...viewEl.querySelectorAll('[data-action]')].find(x=>x.dataset.action===focusKey.action&&x.dataset.id===focusKey.id&&x.dataset.value===focusKey.value&&x.dataset.view===focusKey.view&&!x.disabled);if(b)b.focus({preventScroll:true});}}
 }
-function markSeen(id){const c=pstate(id),today=new Date().toDateString();if(c.lastSeenAt!==null&&new Date(c.lastSeenAt).toDateString()===today)return;state.cards[id]={...c,lastSeenAt:Date.now()};persist();}
+function markSeen(id){if(!profile)return;const c=pstate(id),today=new Date().toDateString();if(c.lastSeenAt!==null&&new Date(c.lastSeenAt).toDateString()===today)return;state.cards[id]={...c,lastSeenAt:Date.now()};persist();}
 function observeCards(){if(observer)observer.disconnect();if(moreObserver)moreObserver.disconnect();if('IntersectionObserver' in window){observer=new IntersectionObserver(entries=>{let changed=false;for(const e of entries)if(e.isIntersecting&&e.intersectionRatio>=.24){markSeen(e.target.dataset.card);observer.unobserve(e.target);changed=true;}if(changed)updateProgress();},{threshold:.24});viewEl.querySelectorAll('[data-card]').forEach(x=>observer.observe(x));if(view==='feed'){const b=viewEl.querySelector('[data-action="load-more"]');if(b){moreObserver=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){moreObserver.disconnect();loadMore();}},{rootMargin:'180px'});moreObserver.observe(b);}}}}
-function loadMore(){if(view!=='feed')return;const x=feedFiltered();if(feedLimit>=x.length)return;const start=feedLimit;feedLimit+=12;const mount=document.getElementById('feed-results'),list=mount.querySelector('.feed-list');list.insertAdjacentHTML('beforeend',x.slice(start,feedLimit).map(postHTML).join(''));const old=mount.querySelector('.more');if(old)old.remove();mount.insertAdjacentHTML('beforeend',x.length>feedLimit?action('load-more','Load more posts ('+(x.length-feedLimit)+' remaining)','','btn more'):'<p class="end-message">You have reached the end of this feed.</p>');observeCards();}
+function loadMore(){if(!profile||view!=='feed')return;const x=feedFiltered();if(feedLimit>=x.length)return;const start=feedLimit;feedLimit+=12;const mount=document.getElementById('feed-results'),list=mount.querySelector('.feed-list');list.insertAdjacentHTML('beforeend',x.slice(start,feedLimit).map(postHTML).join(''));const old=mount.querySelector('.more');if(old)old.remove();mount.insertAdjacentHTML('beforeend',x.length>feedLimit?action('load-more','Load more posts ('+(x.length-feedLimit)+' remaining)','','btn more'):'<p class="end-message">You have reached the end of this feed.</p>');observeCards();}
 function replaceCard(id){if(view==='saved'&&!pstate(id).saved||view==='review'){render();return;}if(view==='swipe'){render();return;}const old=viewEl.querySelector('[data-card="'+id+'"]');if(old){old.outerHTML=vocabCard(byCard[id]);observeCards();}updateProgress();}
 function replaceQuiz(id,feedbackFocus=false){const old=viewEl.querySelector('[data-quiz="'+id+'"]');if(old){old.outerHTML=quizCard(byQuiz[id]);if(feedbackFocus)viewEl.querySelector('[data-feedback="'+id+'"]')?.focus({preventScroll:true});}updateProgress();}
 function setKnowledge(id,k,advance=false){undo={kind:'card',id,previous:state.cards[id]?{...state.cards[id]}:null,swipeIndex:view==='swipe'?swipeIndex:null};C.setKnowledge(state,id,k);persist();if(advance){moveSwipe('next');}else replaceCard(id);showToast(k==='known'?'Marked as known':'Added to practice',true);}
@@ -100,9 +117,46 @@ function bindGestures(){const z=document.getElementById('gesture-zone');if(!z)re
  z.addEventListener('keydown',e=>{if(e.target!==z)return;const map={ArrowUp:'next',ArrowDown:'previous',ArrowLeft:'learning',ArrowRight:'known',Enter:'reveal',' ':'reveal'};const k=map[e.key];if(!k)return;e.preventDefault();if(k==='reveal'){swipeReveal=!swipeReveal;render();document.getElementById('gesture-zone')?.focus({preventScroll:true});}else if(k==='known'||k==='learning')setKnowledge(browseDeck[swipeIndex].id,k,true);else moveSwipe(k);});
 }
 function focusAction(act,id,value){[...viewEl.querySelectorAll('[data-action="'+act+'"]')].find(b=>b.dataset.id===id&&(value===undefined||b.dataset.value===value))?.focus({preventScroll:true});}
-document.addEventListener('click',e=>{const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action,id=b.dataset.id,val=b.dataset.value;
+const appShell=document.getElementById('app-shell'),profileGate=document.getElementById('profile-gate'),schoolInput=document.getElementById('school-email'),profileError=document.getElementById('profile-error');
+function displayProfileError(message=''){
+ profileError.textContent=message;profileError.hidden=!message;
+ if(message)schoolInput.setAttribute('aria-invalid','true');else schoolInput.removeAttribute('aria-invalid');
+}
+function resetProfileSession(){
+ if(observer)observer.disconnect();if(moreObserver)moreObserver.disconnect();
+ clearTimeout(toastTimer);toastEl.hidden=true;undo=null;
+ revealed.clear();attempts.clear();gestureState=null;suppressClick=false;
+ view='feed';feedMode='all';feedTopic='';feedLimit=12;exploreLimit=60;visualOnly=false;exploreMode='cards';lessonCategory='';search='';topic='';level='';e8=false;reviewMode='due';swipeIndex=0;swipeDirection='en-pl';swipeReveal=false;
+ browseDeck=C.shuffle(cards,Math.random);feedPosts=C.mix(browseDeck,quizzes,posts);
+}
+function showProfileGate(focus=false){
+ appShell.hidden=true;profileGate.hidden=false;viewEl.innerHTML='';right.innerHTML='';
+ profile=null;state=C.defaultState();profileGeneration++;resetProfileSession();
+ schoolInput.value='';displayProfileError();if(focus){window.scrollTo(0,0);profileGate.focus({preventScroll:true});}
+}
+function openProfile(email,initial=false){
+ profile=C.schoolEmail(email);if(!profile)return;
+ profileGeneration++;
+ if(!initial){resetProfileSession();restoreProfileProgress(profile,true);try{localStorage.setItem(C.PROFILE_KEY,profile);}catch{storageOk=false;}}
+ schoolInput.value='';displayProfileError();profileGate.hidden=true;appShell.hidden=false;
+ navigate(initial?normalizeView(location.hash.slice(1)):'feed',{history:!initial,focus:!initial});
+}
+function signOut(){
+ try{localStorage.removeItem(C.PROFILE_KEY);}catch{storageOk=false;}
+ showProfileGate(true);
+}
+document.addEventListener('submit',e=>{
+ if(e.target.id!=='school-profile-form')return;
+ e.preventDefault();
+ if(profile)return;
+ const email=C.schoolEmail(schoolInput.value);
+ if(!email){displayProfileError('Wpisz poprawny szkolny adres e-mail z domeną @live.edja.pl.');schoolInput.focus();return;}
+ openProfile(email);
+});
+document.addEventListener('click',e=>{if(!profile)return;const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action,id=b.dataset.id,val=b.dataset.value;
  switch(a){
  case 'nav':navigate(b.dataset.view);break;
+ case 'sign-out':signOut();break;
  case 'reshuffle':reshuffleVocabulary();break;
  case 'feed-mode':feedMode=val;feedTopic='';lessonCategory='';feedLimit=12;render();break;
  case 'explore-mode':exploreMode=val;lessonCategory='';exploreLimit=60;render();break;
@@ -126,13 +180,14 @@ document.addEventListener('click',e=>{const b=e.target.closest('button[data-acti
  case 'swipe-mark':setKnowledge(browseDeck[swipeIndex].id,val,true);break;
  case 'undo':if(undo){const u=undo;if(u.previous===null)delete state.cards[u.id];else state.cards[u.id]=u.previous;if(u.swipeIndex!==null&&view==='swipe'){swipeIndex=u.swipeIndex;swipeReveal=false;}undo=null;persist();render();showToast('Change undone');}break;
  case 'dismiss-toast':toastEl.hidden=true;undo=null;break;
- case 'reset-progress':if(confirm('Reset all vocabulary bookmarks, learning progress and quiz history on this device?')){state=C.defaultState();attempts.clear();revealed.clear();undo=null;persist();render();showToast('Local progress reset');}break;
+ case 'reset-progress':if(confirm('Reset all vocabulary bookmarks, learning progress and quiz history for this local profile?')){state=C.defaultState();attempts.clear();revealed.clear();undo=null;persist();render();showToast('Local progress reset');}break;
  case 'import-progress':document.getElementById('progress-file')?.click();break;
  case 'export-progress':{const blob=new Blob([JSON.stringify(state,null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='jadwiga-progress.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);break;}
  }
 });
-document.addEventListener('input',e=>{if(e.target.id==='search'){search=e.target.value;exploreLimit=60;renderExploreResults();}});
-document.addEventListener('change',async e=>{switch(e.target.id){case 'progress-file':{const f=e.target.files?.[0];if(!f)break;try{if(f.size>2e6)throw Error('Backup too large');const restored=C.importProgress(JSON.parse(await f.text()),cardIds,quizIds);if(confirm('Replace local progress with this backup?')){state=restored;attempts.clear();revealed.clear();undo=null;persist();render();showToast('Progress restored');}}catch{showToast('Invalid progress backup');}e.target.value='';break;}case 'lesson-category':lessonCategory=e.target.value;feedLimit=12;exploreLimit=60;if(view==='feed')renderFeedResults();else renderExploreResults();break;case 'feed-topic':feedTopic=e.target.value;feedLimit=12;renderFeedResults();break;case 'explore-topic':topic=e.target.value;exploreLimit=60;renderExploreResults();break;case 'explore-level':level=e.target.value;exploreLimit=60;renderExploreResults();break;case 'explore-visual':visualOnly=e.target.checked;exploreLimit=60;renderExploreResults();break;case 'explore-e8':e8=e.target.checked;exploreLimit=60;renderExploreResults();break;}});
-window.addEventListener('hashchange',()=>{const dest=normalizeView(location.hash.slice(1));if(dest!==view)navigate(dest,{history:false});});
-navigate(normalizeView(location.hash.slice(1)),{history:false,focus:false});
+document.addEventListener('input',e=>{if(e.target.id==='school-email'){displayProfileError();return;}if(!profile)return;if(e.target.id==='search'){search=e.target.value;exploreLimit=60;renderExploreResults();}});
+document.addEventListener('change',async e=>{if(!profile)return;const generation=profileGeneration;switch(e.target.id){case 'progress-file':{const f=e.target.files?.[0];if(!f)break;try{if(f.size>2e6)throw Error('Backup too large');const restored=C.importProgress(JSON.parse(await f.text()),cardIds,quizIds);if(generation!==profileGeneration)return;if(confirm('Replace this local profile’s progress with this backup?')){state=restored;attempts.clear();revealed.clear();undo=null;persist();render();showToast('Progress restored');}}catch{showToast('Invalid progress backup');}e.target.value='';break;}case 'lesson-category':lessonCategory=e.target.value;feedLimit=12;exploreLimit=60;if(view==='feed')renderFeedResults();else renderExploreResults();break;case 'feed-topic':feedTopic=e.target.value;feedLimit=12;renderFeedResults();break;case 'explore-topic':topic=e.target.value;exploreLimit=60;renderExploreResults();break;case 'explore-level':level=e.target.value;exploreLimit=60;renderExploreResults();break;case 'explore-visual':visualOnly=e.target.checked;exploreLimit=60;renderExploreResults();break;case 'explore-e8':e8=e.target.checked;exploreLimit=60;renderExploreResults();break;}});
+window.addEventListener('hashchange',()=>{if(!profile)return;const dest=normalizeView(location.hash.slice(1));if(dest!==view)navigate(dest,{history:false});});
+window.addEventListener('storage',e=>{if((e.key===C.PROFILE_KEY||e.key===null)&&profile&&C.schoolEmail(e.newValue)!==profile)showProfileGate(true);});
+if(profile)openProfile(profile,true);else showProfileGate();
 })();
