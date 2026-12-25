@@ -8,3 +8,6 @@ This school pilot contains 633 illustrated vocabulary cards, 158 interactive tex
 Select Settings → Pages → Deploy from a branch → main → / (root) → Save. The site uses relative asset paths and can be installed from a supported HTTPS browser. Open it online initially so the service worker can prepare offline access.
 
 The repository contains only the student-facing site. No private source workbook, teacher review archive or student data is included. Generated scenes are illustrative and are not official school photography.
+
+## School branding
+The official school emblem displayed in the header is sourced from [the school website](https://jadwiga.lublin.pl/) ([original logo asset](https://jadwiga.lublin.pl/assets/logo-jadwiga-DJiQVDhP.png)). It is stored locally for offline availability; the original logo artwork is unchanged.
