@@ -150,7 +150,7 @@ document.addEventListener('submit',e=>{
  e.preventDefault();
  if(profile)return;
  const email=C.schoolEmail(schoolInput.value);
- if(!email){displayProfileError('Wpisz poprawny szkolny adres e-mail z domeną @live.edja.pl.');schoolInput.focus();return;}
+ if(!email){displayProfileError('Wpisz poprawny szkolny adres e-mail z domeną @live.edja.pl lub @jadwiga.lublin.pl.');schoolInput.focus();return;}
  openProfile(email);
 });
 document.addEventListener('click',e=>{if(!profile)return;const b=e.target.closest('button[data-action]');if(!b||b.disabled)return;const a=b.dataset.action,id=b.dataset.id,val=b.dataset.value;

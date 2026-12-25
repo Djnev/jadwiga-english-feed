@@ -5,11 +5,11 @@ const QUIZ_TYPES=['same_meaning','translation_en_pl','translation_pl_en','gap_fi
 const DAY=86400000, INTERVALS=[1,3,7,14,30], RELATIONS=['synonym','paraphrase','contextual','description','abbreviation'];
 const text=x=>typeof x==='string'&&x.trim().length>0;
 // Temporary local profile rule, NOT identity verification.
-const SCHOOL_DOMAIN='live.edja.pl';
+const SCHOOL_DOMAINS=Object.freeze(['live.edja.pl','jadwiga.lublin.pl']);
 function schoolEmail(value){
  if(typeof value!=='string')return null;
  const email=value.trim().toLowerCase(),parts=email.split('@');
- if(parts.length!==2||parts[1]!==SCHOOL_DOMAIN)return null;
+ if(parts.length!==2||!SCHOOL_DOMAINS.includes(parts[1]))return null;
  const local=parts[0];
  if(local.length<1||local.length>64||! /^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+$/.test(local)||local.startsWith('.')||local.endsWith('.')||local.includes('..'))return null;
  return email;
@@ -94,5 +94,5 @@ function mix(cards,quizzes,posts=[]){
  while(k<posts.length)result.push({kind:'post',id:posts[k++].id});
  return result;
 }
-return {DAY,RELATIONS,QUIZ_TYPES,SCHOOL_DOMAIN,PROFILE_KEY,schoolEmail,profileProgressKey,norm,validatePilot,shuffle,defaultState,safeState,importProgress,emptyCard,cardState,setKnowledge,recordQuiz,due,stats,searchable,cardMatches,gesture,mix};
+return {DAY,RELATIONS,QUIZ_TYPES,SCHOOL_DOMAINS,PROFILE_KEY,schoolEmail,profileProgressKey,norm,validatePilot,shuffle,defaultState,safeState,importProgress,emptyCard,cardState,setKnowledge,recordQuiz,due,stats,searchable,cardMatches,gesture,mix};
 });
